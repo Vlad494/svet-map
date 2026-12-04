@@ -37,7 +37,7 @@ export default function TopControls({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Поиск улиц через OpenStreetMap (с задержкой 500мс, чтобы не спамить сервер)
+  // Поиск улиц через Photon (быстрый бесплатный API, заточенный под автодополнение)
   useEffect(() => {
     if (searchQuery.length < 3) {
       setStreetResults([]);
@@ -47,17 +47,20 @@ export default function TopControls({
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
-        // Ищем только в пределах текущего выбранного города
-        const query = encodeURIComponent(`${searchQuery}, ${currentCity.name}`);
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}&limit=4&accept-language=ru`);
+        // Передаем координаты текущего города, чтобы поиск приоритетно искал рядом
+        const lat = currentCity.center[0];
+        const lon = currentCity.center[1];
+        const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(searchQuery)}&lat=${lat}&lon=${lon}&limit=5&lang=ru`);
         const data = await res.json();
-        setStreetResults(data);
+
+        // Photon возвращает данные в формате GeoJSON (features)
+        setStreetResults(data.features || []);
       } catch (e) {
         console.error("Ошибка поиска улиц", e);
       } finally {
         setIsSearching(false);
       }
-    }, 500);
+    }, 400); // Немного уменьшили задержку для скорости
 
     return () => clearTimeout(timer);
   }, [searchQuery, currentCity]);
@@ -116,17 +119,22 @@ export default function TopControls({
               {!isSearching && streetResults.length > 0 && (
                 <div style={{ padding: '8px 12px 4px', fontSize: '11px', color: textColor, opacity: 0.6, fontWeight: 'bold' }}>УЛИЦЫ И АДРЕСА</div>
               )}
-              {streetResults.map((place: any) => (
-                <div
-                  key={place.place_id}
-                  onClick={() => { onLocationSelect(parseFloat(place.lat), parseFloat(place.lon), 17); setIsOpen(false); }}
-                  style={{ padding: '10px 12px', cursor: 'pointer', color: textColor, borderBottom: `1px solid ${borderColor}`, transition: 'background 0.2s' }}
-                  onMouseOver={(e) => e.currentTarget.style.backgroundColor = isDark ? '#333' : '#f5f5f5'}
-                  onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                >
-                  📍 {place.display_name.split(',')[0]} {/* Показываем только название улицы, без страны */}
-                </div>
-              ))}
+              {streetResults.map((place: any, idx: number) => {
+                const streetName = place.properties.name || place.properties.street || "Неизвестный адрес";
+                const cityName = place.properties.city || place.properties.town || "";
+
+                return (
+                  <div
+                    key={idx}
+                    onClick={() => { onLocationSelect(place.geometry.coordinates[1], place.geometry.coordinates[0], 17); setIsOpen(false); }}
+                    style={{ padding: '10px 12px', cursor: 'pointer', color: textColor, borderBottom: `1px solid ${borderColor}`, transition: 'background 0.2s' }}
+                    onMouseOver={(e) => e.currentTarget.style.backgroundColor = isDark ? '#333' : '#f5f5f5'}
+                    onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                  >
+                    📍 {streetName} {cityName && <span style={{ opacity: 0.5, fontSize: '12px' }}>({cityName})</span>}
+                  </div>
+                );
+              })}
 
               {/* Если ничего не найдено */}
               {searchQuery.length >= 3 && !isSearching && filteredCities.length === 0 && streetResults.length === 0 && (
