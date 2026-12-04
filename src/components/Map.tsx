@@ -144,10 +144,14 @@ export default function Map() {
         <TopControls
           isDark={isDark} bgColor={bgColor} textColor={textColor} panelShadow={panelShadow} borderColor={borderColor}
           currentCity={currentCity}
-          onCityChange={(city) => {
-            setCurrentCity(city);
-            setMapCenter(city.center);
-            setFlyToZoom(DEFAULT_ZOOM);
+          onLocationSelect={(lat, lng, zoom, isCity, cityObj) => {
+            setMapCenter([lat, lng]);
+            setFlyToZoom(zoom);
+
+            // Если выбран именно город, обновляем статус, чтобы журнал фильтровался
+            if (isCity && cityObj) {
+              setCurrentCity(cityObj);
+            }
           }}
           onThemeToggle={() => setTheme(isDark ? 'light' : 'dark')}
           onFindMe={findMe}

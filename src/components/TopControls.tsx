@@ -10,18 +10,20 @@ interface TopControlsProps {
   panelShadow: string;
   borderColor: string;
   currentCity: City;
-  onCityChange: (city: City) => void;
+  onLocationSelect: (lat: number, lng: number, zoom: number, isCity?: boolean, cityObj?: City) => void;
   onThemeToggle: () => void;
   onFindMe: () => void;
 }
 
 export default function TopControls({
   isDark, bgColor, textColor, panelShadow, borderColor,
-  currentCity, onCityChange, onThemeToggle, onFindMe
+  currentCity, onLocationSelect, onThemeToggle, onFindMe
 }: TopControlsProps) {
 
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [streetResults, setStreetResults] = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Закрываем список при клике вне его
@@ -35,14 +37,38 @@ export default function TopControls({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Фильтруем города по введенному тексту
+  // Поиск улиц через OpenStreetMap (с задержкой 500мс, чтобы не спамить сервер)
+  useEffect(() => {
+    if (searchQuery.length < 3) {
+      setStreetResults([]);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        // Ищем только в пределах текущего выбранного города
+        const query = encodeURIComponent(`${searchQuery}, ${currentCity.name}`);
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}&limit=4&accept-language=ru`);
+        const data = await res.json();
+        setStreetResults(data);
+      } catch (e) {
+        console.error("Ошибка поиска улиц", e);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, currentCity]);
+
+  // Фильтруем города по введенному тексту (мгновенно)
   const filteredCities = ALL_CITIES.filter(c =>
     c.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
     <>
-      {/* Поисковая панель городов (по центру сверху) */}
       <div
         ref={dropdownRef}
         style={{ position: 'absolute', top: '16px', left: '50%', transform: 'translateX(-50%)', zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'center' }}
@@ -54,41 +80,63 @@ export default function TopControls({
           {currentCity.name} <span style={{ fontSize: '10px' }}>▼</span>
         </button>
 
-        {/* Выпадающий список с поиском */}
         {isOpen && (
-          <div style={{ marginTop: '8px', width: '280px', backgroundColor: bgColor, borderRadius: '12px', boxShadow: panelShadow, border: `1px solid ${borderColor}`, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '300px' }}>
+          <div style={{ marginTop: '8px', width: '320px', backgroundColor: bgColor, borderRadius: '12px', boxShadow: panelShadow, border: `1px solid ${borderColor}`, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '400px' }}>
             <div style={{ padding: '8px', borderBottom: `1px solid ${borderColor}` }}>
               <input
                 type="text"
                 autoFocus
-                placeholder="Поиск города..."
+                placeholder="Поиск города или улицы..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 style={{ width: '100%', padding: '8px', borderRadius: '8px', border: 'none', backgroundColor: isDark ? '#333' : '#f0f0f0', color: textColor, outline: 'none', boxSizing: 'border-box' }}
               />
             </div>
+
             <div style={{ overflowY: 'auto' }}>
-              {filteredCities.length === 0 ? (
-                <div style={{ padding: '12px', color: textColor, textAlign: 'center', opacity: 0.6 }}>Не найдено</div>
-              ) : (
-                filteredCities.map(city => (
-                  <div
-                    key={city.name}
-                    onClick={() => { onCityChange(city); setIsOpen(false); }}
-                    style={{ padding: '12px', cursor: 'pointer', color: textColor, borderBottom: `1px solid ${borderColor}`, transition: 'background 0.2s' }}
-                    onMouseOver={(e) => e.currentTarget.style.backgroundColor = isDark ? '#333' : '#f5f5f5'}
-                    onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                  >
-                    {city.name}
-                  </div>
-                ))
+              {/* 1. Сначала показываем города (если есть совпадения) */}
+              {filteredCities.length > 0 && (
+                <div style={{ padding: '8px 12px 4px', fontSize: '11px', color: textColor, opacity: 0.6, fontWeight: 'bold' }}>ГОРОДА</div>
+              )}
+              {filteredCities.map(city => (
+                <div
+                  key={city.name}
+                  onClick={() => { onLocationSelect(city.center[0], city.center[1], 14, true, city); setIsOpen(false); }}
+                  style={{ padding: '10px 12px', cursor: 'pointer', color: textColor, borderBottom: `1px solid ${borderColor}`, transition: 'background 0.2s' }}
+                  onMouseOver={(e) => e.currentTarget.style.backgroundColor = isDark ? '#333' : '#f5f5f5'}
+                  onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                >
+                  🏙️ {city.name}
+                </div>
+              ))}
+
+              {/* 2. Потом показываем улицы */}
+              {isSearching && <div style={{ padding: '12px', color: textColor, textAlign: 'center', opacity: 0.6 }}>Ищем улицы...</div>}
+
+              {!isSearching && streetResults.length > 0 && (
+                <div style={{ padding: '8px 12px 4px', fontSize: '11px', color: textColor, opacity: 0.6, fontWeight: 'bold' }}>УЛИЦЫ И АДРЕСА</div>
+              )}
+              {streetResults.map((place: any) => (
+                <div
+                  key={place.place_id}
+                  onClick={() => { onLocationSelect(parseFloat(place.lat), parseFloat(place.lon), 17); setIsOpen(false); }}
+                  style={{ padding: '10px 12px', cursor: 'pointer', color: textColor, borderBottom: `1px solid ${borderColor}`, transition: 'background 0.2s' }}
+                  onMouseOver={(e) => e.currentTarget.style.backgroundColor = isDark ? '#333' : '#f5f5f5'}
+                  onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                >
+                  📍 {place.display_name.split(',')[0]} {/* Показываем только название улицы, без страны */}
+                </div>
+              ))}
+
+              {/* Если ничего не найдено */}
+              {searchQuery.length >= 3 && !isSearching && filteredCities.length === 0 && streetResults.length === 0 && (
+                <div style={{ padding: '12px', color: textColor, textAlign: 'center', opacity: 0.6 }}>Ничего не найдено</div>
               )}
             </div>
           </div>
         )}
       </div>
 
-      {/* Кнопки справа */}
       <div style={{ position: 'absolute', right: '16px', top: '100px', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '10px' }}>
         <button onClick={onThemeToggle} style={{ backgroundColor: bgColor, color: textColor, padding: '12px', borderRadius: '50%', boxShadow: panelShadow, border: 'none', cursor: 'pointer', fontSize: '20px' }}>
           {isDark ? '☀️' : '🌙'}
