@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { supabase, ensureAnonUser } from '@/lib/supabase';
-import { Report, Cluster, CityKey } from '@/types';
-import { CITIES, DEFAULT_ZOOM, CLUSTER_RADIUS_METERS, MAX_CITY_RADIUS, getDistanceFromLatLonInM, getStreetName } from '@/lib/mapUtils';
+import { Report, Cluster } from '@/types';
+import { ALL_CITIES, City } from '@/lib/cities'; // Импортируем новые города
+import { DEFAULT_ZOOM, CLUSTER_RADIUS_METERS, MAX_CITY_RADIUS, getDistanceFromLatLonInM, getStreetName } from '@/lib/mapUtils';
 
 import Sidebar from './Sidebar';
 import TopControls from './TopControls';
@@ -22,8 +23,10 @@ export default function Map() {
 
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [isJournalOpen, setIsJournalOpen] = useState(true);
-  const [currentCity, setCurrentCity] = useState<CityKey>('simferopol');
-  const [mapCenter, setMapCenter] = useState<[number, number]>(CITIES.simferopol.center);
+
+  // Теперь храним объект города, а не просто ключ
+  const [currentCity, setCurrentCity] = useState<City>(ALL_CITIES[0]); // По умолчанию Симферополь
+  const [mapCenter, setMapCenter] = useState<[number, number]>(ALL_CITIES[0].center);
   const [flyToZoom, setFlyToZoom] = useState<number>(DEFAULT_ZOOM);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,7 +58,9 @@ export default function Map() {
   }
 
   function processReports() {
-    const center = CITIES[currentCity].center;
+    const center = currentCity.center;
+
+    // Оставляем точки в радиусе 30 км от выбранного города
     const cityReports = allReports.filter(r => getDistanceFromLatLonInM(center[0], center[1], r.lat, r.lng) < MAX_CITY_RADIUS);
     setRecentReports(cityReports);
 
@@ -137,9 +142,15 @@ export default function Map() {
 
       <div style={{ flex: 1, position: 'relative' }}>
         <TopControls
-          isDark={isDark} bgColor={bgColor} textColor={textColor} panelShadow={panelShadow}
-          currentCity={currentCity} onCityChange={(city) => { setCurrentCity(city); setMapCenter(CITIES[city].center); setFlyToZoom(DEFAULT_ZOOM); }}
-          onThemeToggle={() => setTheme(isDark ? 'light' : 'dark')} onFindMe={findMe}
+          isDark={isDark} bgColor={bgColor} textColor={textColor} panelShadow={panelShadow} borderColor={borderColor}
+          currentCity={currentCity}
+          onCityChange={(city) => {
+            setCurrentCity(city);
+            setMapCenter(city.center);
+            setFlyToZoom(DEFAULT_ZOOM);
+          }}
+          onThemeToggle={() => setTheme(isDark ? 'light' : 'dark')}
+          onFindMe={findMe}
         />
 
         <MapView center={mapCenter} zoom={flyToZoom} clusters={clusters} picked={picked} isDark={isDark} onPick={(lat, lng) => setPicked({ lat, lng })} />
