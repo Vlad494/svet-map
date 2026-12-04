@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMapEvents, useMap } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css'; // <-- Возвращаем импорт сюда
 import { supabase, ensureAnonUser } from '@/lib/supabase';
 
 type Report = { id: string; type: 'power' | 'water'; status: 'off' | 'on'; lat: number; lng: number; created_at: string; };
 type Cluster = { lat: number; lng: number; count: number; type: 'power' | 'water'; status: 'off' | 'on'; latestTime: string; };
 
-// Список городов для быстрого переключения
 const CITIES = {
   simferopol: { name: 'Симферополь', center: [44.9521, 34.1024] as [number, number] },
   krasnodar: { name: 'Краснодар', center: [45.0355, 38.9753] as [number, number] },
@@ -21,7 +21,6 @@ function ClickHandler({ onPick }: { onPick: (lat: number, lng: number) => void }
   return null;
 }
 
-// Компонент для управления полетом карты (центрирование)
 function MapController({ center }: { center: [number, number] }) {
   const map = useMap();
   useEffect(() => {
@@ -64,11 +63,7 @@ export default function Map() {
     const newClusters: Cluster[] = [];
 
     rawReports.forEach(report => {
-      const existingCluster = newClusters.find(c =>
-        c.type === report.type &&
-        c.status === report.status && // <-- Вот это добавлено! Теперь "есть" и "нет" не сливаются
-        getDistanceFromLatLonInM(c.lat, c.lng, report.lat, report.lng) < CLUSTER_RADIUS_METERS
-      );
+      const existingCluster = newClusters.find(c => c.type === report.type && c.status === report.status && getDistanceFromLatLonInM(c.lat, c.lng, report.lat, report.lng) < CLUSTER_RADIUS_METERS);
       if (existingCluster) {
         existingCluster.count += 1;
         if (new Date(report.created_at) > new Date(existingCluster.latestTime)) {
@@ -82,69 +77,41 @@ export default function Map() {
     setClusters(newClusters);
   }
 
-  async function sendReport(type: 'power' | 'water', status: 'off' | 'on', e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation(); // Останавливаем клик, чтобы он не улетал на карту
-
+  async function sendReport(type: 'power' | 'water', status: 'off' | 'on') {
     if (!picked) return;
     setSending(true);
     try {
       const user = await ensureAnonUser();
-
-      console.log("Пытаемся отправить:", { type, status, lat: picked.lat, lng: picked.lng });
-
-      const { error } = await supabase.from('reports').insert({
-        user_id: user.id,
-        type,
-        status,
-        lat: picked.lat,
-        lng: picked.lng,
-      });
-
-      // ВАЖНО: Проверяем, не вернула ли база ошибку
-      if (error) {
-        console.error("Ошибка Supabase:", error);
-        alert("Ошибка базы данных: " + error.message);
-        return;
-      }
-
+      await supabase.from('reports').insert({ user_id: user.id, type, status, lat: picked.lat, lng: picked.lng });
       setPicked(null);
       await loadReports();
-    } catch (err: any) {
-      console.error("Критическая ошибка:", err);
-      alert('Не удалось отправить: ' + (err.message || 'Неизвестная ошибка'));
-    } finally {
-      setSending(false);
-    }
+    } catch (e) {
+      console.error(e); alert('Не удалось отправить.');
+    } finally { setSending(false); }
   }
 
-  // Функция определения местоположения
   function findMe() {
-    if (!navigator.geolocation) {
-      alert("Ваш браузер не поддерживает геолокацию.");
-      return;
-    }
+    if (!navigator.geolocation) return alert("Нет геолокации");
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const coords: [number, number] = [position.coords.latitude, position.coords.longitude];
         setMapCenter(coords);
-        setPicked({ lat: coords[0], lng: coords[1] }); // Сразу ставим синюю точку
+        setPicked({ lat: coords[0], lng: coords[1] });
       },
-      (error) => {
-        alert("Не удалось определить местоположение. Разрешите доступ в браузере.");
-      },
-      { enableHighAccuracy: true }
+      () => alert("Не удалось определить местоположение.")
     );
   }
 
-  if (loading) return <div className="h-screen w-screen flex items-center justify-center text-gray-500">Загружаем...</div>;
+  if (loading) return <div style={{ display: 'flex', height: '100vh', justifyContent: 'center', alignItems: 'center' }}>Загружаем...</div>;
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden">
+    // Жестко задаем размеры главного контейнера через style
+    <div style={{ position: 'relative', height: '100vh', width: '100vw', overflow: 'hidden' }}>
+
       {/* Верхняя панель с выбором города */}
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] bg-white/90 px-4 py-2 rounded-full shadow-md">
+      <div style={{ position: 'absolute', top: '16px', left: '50%', transform: 'translateX(-50%)', zIndex: 1000, backgroundColor: 'white', padding: '8px 16px', borderRadius: '20px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
         <select
-          className="bg-transparent font-semibold outline-none cursor-pointer text-gray-800"
+          style={{ border: 'none', background: 'transparent', fontWeight: 'bold', outline: 'none', cursor: 'pointer', color: '#333' }}
           value={currentCity}
           onChange={(e) => {
             const city = e.target.value as keyof typeof CITIES;
@@ -158,10 +125,7 @@ export default function Map() {
       </div>
 
       <MapContainer center={mapCenter} zoom={DEFAULT_ZOOM} style={{ height: '100%', width: '100%' }}>
-        <TileLayer
-          attribution='🇷🇺 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-        />
+        <TileLayer attribution='🇷🇺 &copy; OpenStreetMap' url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png" />
         <MapController center={mapCenter} />
         <ClickHandler onPick={(lat, lng) => setPicked({ lat, lng })} />
 
@@ -184,32 +148,31 @@ export default function Map() {
         )}
       </MapContainer>
 
-      {/* Кнопка "Моё местоположение" справа */}
+      {/* Кнопка Геолокации */}
       <button
         onClick={findMe}
-        className="absolute right-4 bottom-32 z-[1000] bg-white p-4 rounded-full shadow-lg hover:bg-gray-50 flex items-center justify-center"
-        title="Моё местоположение"
+        style={{ position: 'absolute', right: '16px', bottom: '128px', zIndex: 1000, backgroundColor: 'white', padding: '16px', borderRadius: '50%', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', border: 'none', cursor: 'pointer', fontSize: '24px' }}
       >
-        <span className="text-2xl">🎯</span>
+        🎯
       </button>
 
-      {/* Нижняя панель управления */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[9999] w-[92%] max-w-md">
+      {/* Нижняя панель */}
+      <div style={{ position: 'absolute', bottom: '16px', left: '50%', transform: 'translateX(-50%)', zIndex: 9999, width: '92%', maxWidth: '400px' }}>
         {!picked ? (
-          <div className="bg-black/80 text-white text-center py-3 rounded-xl text-sm font-medium">
+          <div style={{ backgroundColor: 'rgba(0,0,0,0.8)', color: 'white', textAlign: 'center', padding: '12px', borderRadius: '12px', fontSize: '14px' }}>
             Ткните на карту или нажмите 🎯, чтобы найти себя
           </div>
         ) : (
-          <div className="bg-white/95 rounded-xl p-3 shadow-lg">
-            <div className="flex justify-between items-center mb-2 px-1">
-              <span className="text-xs text-gray-500 font-medium">Что у вас с ресурсами?</span>
-              <button onClick={() => setPicked(null)} className="text-red-500 text-sm font-bold hover:underline">Отмена ✕</button>
+          <div style={{ backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: '12px', padding: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', padding: '0 4px' }}>
+              <span style={{ fontSize: '12px', color: '#666', fontWeight: 'bold' }}>Что у вас с ресурсами?</span>
+              <button onClick={() => setPicked(null)} style={{ background: 'none', border: 'none', color: '#ef4444', fontWeight: 'bold', cursor: 'pointer' }}>Отмена ✕</button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" disabled={sending} onClick={(e) => sendReport('power', 'off', e)} className="bg-red-600 text-white py-3 rounded-lg font-semibold hover:bg-red-700 active:scale-95 transition-transform">Света нет</button>
-              <button type="button" disabled={sending} onClick={(e) => sendReport('power', 'on', e)} className="bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 active:scale-95 transition-transform">Свет есть</button>
-              <button type="button" disabled={sending} onClick={(e) => sendReport('water', 'off', e)} className="bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 active:scale-95 transition-transform">Воды нет</button>
-              <button type="button" disabled={sending} onClick={(e) => sendReport('water', 'on', e)} className="bg-teal-600 text-white py-3 rounded-lg font-semibold hover:bg-teal-700 active:scale-95 transition-transform">Вода есть</button>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <button disabled={sending} onClick={() => sendReport('power', 'off')} style={{ backgroundColor: '#dc2626', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 'bold', border: 'none', cursor: 'pointer' }}>Света нет</button>
+              <button disabled={sending} onClick={() => sendReport('power', 'on')} style={{ backgroundColor: '#16a34a', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 'bold', border: 'none', cursor: 'pointer' }}>Свет есть</button>
+              <button disabled={sending} onClick={() => sendReport('water', 'off')} style={{ backgroundColor: '#2563eb', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 'bold', border: 'none', cursor: 'pointer' }}>Воды нет</button>
+              <button disabled={sending} onClick={() => sendReport('water', 'on')} style={{ backgroundColor: '#0d9488', color: 'white', padding: '12px', borderRadius: '8px', fontWeight: 'bold', border: 'none', cursor: 'pointer' }}>Вода есть</button>
             </div>
           </div>
         )}
