@@ -1,0 +1,17 @@
+{
+  "name": "Свет и Вода",
+  "short_name": "СветВода",
+  "description": "Народный монитор ресурсов",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3649/3649806.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
