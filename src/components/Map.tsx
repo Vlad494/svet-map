@@ -125,7 +125,10 @@ export default function Map() {
       </div>
 
       <MapContainer center={mapCenter} zoom={DEFAULT_ZOOM} style={{ height: '100%', width: '100%' }}>
-        <TileLayer attribution='🇷🇺 &copy; OpenStreetMap' url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png" />
+        <TileLayer
+          attribution='🇷🇺 &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
         <MapController center={mapCenter} />
         <ClickHandler onPick={(lat, lng) => setPicked({ lat, lng })} />
 
