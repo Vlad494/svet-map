@@ -10,6 +10,7 @@ interface TopControlsProps {
   panelShadow: string;
   borderColor: string;
   currentCity: City;
+  onlineCount: number;
   onLocationSelect: (lat: number, lng: number, zoom: number, isCity?: boolean, cityObj?: City) => void;
   onThemeToggle: () => void;
   onFindMe: () => void;
@@ -17,7 +18,7 @@ interface TopControlsProps {
 
 export default function TopControls({
   isDark, bgColor, textColor, panelShadow, borderColor,
-  currentCity, onLocationSelect, onThemeToggle, onFindMe
+  currentCity, onLocationSelect, onThemeToggle, onFindMe, onlineCount // <-- добавили
 }: TopControlsProps) {
 
   const [isOpen, setIsOpen] = useState(false);
@@ -145,7 +146,19 @@ export default function TopControls({
         )}
       </div>
 
+      {/* Кнопки справа */}
       <div style={{ position: 'absolute', right: '16px', top: '100px', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+
+        {/* НОВЫЙ ИНДИКАТОР ОНЛАЙНА */}
+        <div style={{
+          backgroundColor: bgColor, color: textColor, padding: '10px', borderRadius: '50%',
+          boxShadow: panelShadow, display: 'flex', flexDirection: 'column', alignItems: 'center',
+          fontWeight: 'bold', fontSize: '12px'
+        }} title="Пользователей онлайн">
+          <span style={{ fontSize: '16px' }}>👁️</span>
+          {onlineCount}
+        </div>
+
         <button onClick={onThemeToggle} style={{ backgroundColor: bgColor, color: textColor, padding: '12px', borderRadius: '50%', boxShadow: panelShadow, border: 'none', cursor: 'pointer', fontSize: '20px' }}>
           {isDark ? '☀️' : '🌙'}
         </button>

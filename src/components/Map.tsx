@@ -20,6 +20,7 @@ export default function Map() {
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [onlineCount, setOnlineCount] = useState(1);
 
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [isJournalOpen, setIsJournalOpen] = useState(true);
@@ -39,11 +40,41 @@ export default function Map() {
   const borderColor = isDark ? '#333' : '#eee';
 
   useEffect(() => {
+    let channel: any;
+
     (async () => {
-      await ensureAnonUser();
+      const user = await ensureAnonUser();
       await loadReports();
       setLoading(false);
+
+      // Подключаемся к каналу присутствия Supabase
+      channel = supabase.channel('online-users', {
+        config: {
+          presence: {
+            key: user.id, // Используем анонимный ID устройства как ключ
+          },
+        },
+      });
+
+      channel
+        .on('presence', { event: 'sync' }, () => {
+          const state = channel.presenceState();
+          // Считаем количество уникальных ключей (устройств) в канале
+          const count = Object.keys(state).length;
+          setOnlineCount(count || 1);
+        })
+        .subscribe(async (status: string) => {
+          if (status === 'SUBSCRIBED') {
+            // Отправляем сигнал, что мы онлайн
+            await channel.track({ online_at: new Date().toISOString() });
+          }
+        });
     })();
+
+    // Отключаемся при закрытии вкладки
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
   }, []);
 
   useEffect(() => {
@@ -144,14 +175,11 @@ export default function Map() {
         <TopControls
           isDark={isDark} bgColor={bgColor} textColor={textColor} panelShadow={panelShadow} borderColor={borderColor}
           currentCity={currentCity}
+          onlineCount={onlineCount} // <-- ДОБАВИТЬ СЮДА
           onLocationSelect={(lat, lng, zoom, isCity, cityObj) => {
             setMapCenter([lat, lng]);
             setFlyToZoom(zoom);
-
-            // Если выбран именно город, обновляем статус, чтобы журнал фильтровался
-            if (isCity && cityObj) {
-              setCurrentCity(cityObj);
-            }
+            if (isCity && cityObj) setCurrentCity(cityObj);
           }}
           onThemeToggle={() => setTheme(isDark ? 'light' : 'dark')}
           onFindMe={findMe}
